@@ -5,16 +5,15 @@ from pathlib import Path
 import gradio as gr
 import numpy as np
 import soundfile as sf
-import spaces
+if os.environ.get("SPACE_ID"):
+    import spaces
+
 import torch
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from local_gpu import select_gpu
 from gradio.data_classes import FileData
 from huggingface_hub import snapshot_download
 from qwen_tts import Qwen3TTSModel
 
-ROOT = Path(__file__).resolve().parent
-STATIC = ROOT / "static"
 MODEL_ID = "aungzaythant/Howard-0.6B"
 MODEL_REVISION = "e599d7f8fd1744dba6f2eb6a3a4a35bf4009620e"
 MAX_CHARACTERS = 1000
@@ -24,6 +23,12 @@ MAX_REFERENCE_BYTES = 15 * 1024 * 1024
 MAX_REFERENCE_SECONDS = 30
 SAMPLE_RATE = 24_000
 TEMP_ROOT = Path(os.environ.get("GRADIO_TEMP_DIR") or (Path(tempfile.gettempdir()) / "gradio")).resolve()
+
+if os.environ.get("SPACE_ID"):
+    device = "cuda"
+    model_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+else:
+    device, model_dtype = select_gpu(torch)
 
 model_path = snapshot_download(
     MODEL_ID,
@@ -39,23 +44,12 @@ model_path = snapshot_download(
         "vocab.json",
     ],
 )
-model_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
 model = Qwen3TTSModel.from_pretrained(
     model_path,
-    device_map="cuda",
+    device_map=device,
     dtype=model_dtype,
     attn_implementation="sdpa",
 )
-
-app = gr.Server(title="Voice")
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
-demo = app
-
-
-@app.get("/")
-async def homepage():
-    return FileResponse(STATIC / "index.html")
-
 
 def gpu_duration(chunks, reference_audio_path):
     return min(90, 45 + sum(map(len, chunks)) // 20)
@@ -102,7 +96,6 @@ def cleanup_upload(path: Path) -> None:
         pass
 
 
-@app.api(name="generate", concurrency_limit=1, time_limit=120)
 def generate(chunks: list[str], reference_audio: FileData) -> FileData:
     """Create speech using an uploaded reference voice without a transcript."""
     if not isinstance(chunks, list) or not 1 <= len(chunks) <= MAX_CHUNKS:
@@ -168,9 +161,27 @@ def generate(chunks: list[str], reference_audio: FileData) -> FileData:
         cleanup_upload(audio_path)
 
 
+def speak(text, recording):
+    chunks = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    if not recording:
+        raise gr.Error("Upload a WAV recording of your voice.")
+    return generate(chunks, FileData(path=str(recording))).path
+
+
+with gr.Blocks(title="Voice") as demo:
+    gr.Markdown(f"# Voice · မြန်မာစာမှ အသံသို့\nGPU · {device}")
+    recording = gr.File(label="Your voice · WAV · 2–30 seconds", file_types=[".wav"])
+    script = gr.Textbox(label="Text · up to 140 characters per line, 1000 total", lines=5)
+    button = gr.Button("အသံထုတ်ရန်", variant="primary")
+    output = gr.Audio(label="Generated speech", interactive=False)
+    gr.api(generate, api_name="generate", concurrency_id="gpu", concurrency_limit=1, time_limit=120)
+    button.click(speak, [script, recording], output, api_visibility="private",
+                 concurrency_id="gpu", concurrency_limit=1)
+
+
 if __name__ == "__main__":
     demo.launch(
-        server_name="0.0.0.0",
+        server_name="0.0.0.0" if os.environ.get("SPACE_ID") else "127.0.0.1",
         ssr_mode=False,
         share=os.environ.get("COLAB_RELEASE_TAG") is not None,
     )
