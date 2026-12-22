@@ -14,9 +14,20 @@ models:
 
 Voice uses Howard 0.6B to read Burmese text, including Burmese-English mixed text. Upload a WAV recording of your own voice, enter the text you want spoken, and download the generated WAV. The app uses Qwen's x-vector-only cloning mode, so it does not ask for a transcript of the uploaded recording; voice similarity may be lower than transcript-assisted cloning.
 
-## Run locally
+## Quick start on your computer
 
-Run these commands on the computer with the GPU. A browser connected to Colab or Spaces uses the server's GPU. Install Python 3.12 and SoX. For NVIDIA on Windows or Linux, update the driver and check that `nvidia-smi` shows your card.
+Download [the GPU branch ZIP](https://github.com/htet-creates/Voice/archive/refs/heads/gpu-local.zip) and extract it to a short, writable path such as `C:\Voice`. Install 64-bit Python 3.12 and update your NVIDIA driver for CUDA 12.8. The first run needs internet access and several GB of free disk space for PyTorch and the model (about 2.5 GB of weights).
+
+- **Windows x64 + NVIDIA** — Double-click `Start-Voice.bat`. Keep the terminal open. No PowerShell activation or Git is required.
+- **Linux x86-64 + NVIDIA or Apple Silicon Mac** — Run `bash start-voice.sh` from the extracted folder. Mac support is experimental.
+
+The launcher creates a separate environment, installs packages once, checks the GPU and opens the local app in your browser. If the browser stays closed, open the localhost URL printed in the terminal. Upload a 2–30 second WAV, type Burmese text and press **အသံထုတ်ရန်**. Use the download control in the audio player to save the WAV. Stop with Ctrl+C.
+
+If installation fails, check the first error in the console. On Windows, enable long paths in the Python installer if you see a path length error. If the GPU check fails, run `nvidia-smi` and check the driver. If the model download is interrupted, restart the launcher to reuse the cache. To rebuild packages, rename the `.voice-env` folder and restart. SoX and flash-attn warnings can appear on startup. Howard uses the 12 Hz tokenizer and PyTorch SDPA.
+
+## Manual local installation
+
+Run these commands on the computer with the GPU. A browser connected to Colab or Spaces uses the server's GPU. Install Python 3.12. For NVIDIA on Windows or Linux, update the driver and check that `nvidia-smi` shows your card.
 
 ```bash
 python -m venv .venv
@@ -44,16 +55,16 @@ The check prints the GPU and runs a small matrix multiplication. The app repeats
 
 ## Quick run in Google Colab
 
-Open the prepared notebook directly in Colab: [Voice Burmese TTS](https://colab.research.google.com/github/htet-creates/Voice/blob/main/Voice_Colab.ipynb).
+Open the prepared notebook directly in Colab: [Voice Burmese TTS](https://colab.research.google.com/github/htet-creates/Voice/blob/gpu-local/Voice_Colab.ipynb).
 
 1. Open [Google Colab](https://colab.research.google.com/) and create a new notebook.
 2. Select **Runtime → Change runtime type → T4 GPU** (or another available GPU).
 3. Run the following in a notebook cell. This downloads the repository and model, installs dependencies, and starts the app:
 
 ```bash
-!git clone https://github.com/htet-creates/Voice.git
+!git clone --branch gpu-local https://github.com/htet-creates/Voice.git
 %cd Voice
-!pip install -r requirements.txt
+!pip install -r requirements-local.txt
 !python gpu_app.py
 ```
 
@@ -64,7 +75,7 @@ Open the prepared notebook directly in Colab: [Voice Burmese TTS](https://colab.
 - WAV files only; use a clear recording between 2 and 30 seconds.
 - No transcript of the uploaded recording is required. The app uses x-vector-only mode; voice similarity may be lower than when a reference transcript is provided.
 - Use your own voice or a voice for which you have explicit permission.
-- Uploaded recordings are used temporarily for synthesis and are removed from Gradio's temporary upload directory when possible. Actual retention also depends on the hosting environment.
+- You can reuse the recording for multiple generations. Gradio checks its tracked temporary files every ten minutes and removes entries older than an hour. Local temporary files may persist after shutdown.
 - Disclose that generated speech is AI-generated when listeners could mistake it for a real recording.
 
 ## License and attribution
